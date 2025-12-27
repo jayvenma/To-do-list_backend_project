@@ -1,0 +1,390 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>Drag & Drop Task Tracker</title>
+  <style>
+    body {
+      font-family: Arial, sans-serif;
+      margin: 0;
+      padding: 20px;
+      background: #f5f5f5;
+    }
+
+    h1 {
+      text-align: center;
+      margin-bottom: 10px;
+    }
+
+    .container {
+      max-width: 1100px;
+      margin: 0 auto;
+    }
+
+    .new-task-form {
+      background: #ffffff;
+      padding: 15px;
+      border-radius: 8px;
+      box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+      margin-bottom: 20px;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      align-items: flex-end;
+    }
+
+    .new-task-form label {
+      display: block;
+      font-size: 0.9rem;
+      margin-bottom: 4px;
+    }
+
+    .new-task-form input,
+    .new-task-form textarea {
+      width: 100%;
+      padding: 6px 8px;
+      border-radius: 4px;
+      border: 1px solid #ccc;
+      box-sizing: border-box;
+      font-size: 0.9rem;
+    }
+
+    .new-task-form textarea {
+      resize: vertical;
+      min-height: 60px;
+    }
+
+    .new-task-form .field {
+      flex: 1 1 200px;
+    }
+
+    .new-task-form button {
+      padding: 8px 16px;
+      border-radius: 4px;
+      border: none;
+      cursor: pointer;
+      background: #2563eb;
+      color: white;
+      font-weight: bold;
+    }
+
+    .board {
+      display: grid;
+      grid-template-columns: 1fr 1fr 0.5fr;
+      gap: 15px;
+    }
+
+    .column {
+      background: #ffffff;
+      border-radius: 8px;
+      padding: 10px;
+      box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+      min-height: 250px;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .column-header {
+      font-weight: bold;
+      text-align: center;
+      margin-bottom: 10px;
+    }
+
+    .tasks {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .task {
+      background: #f1f5f9;
+      border-radius: 6px;
+      padding: 8px;
+      cursor: grab;
+      border: 1px solid #e2e8f0;
+    }
+
+    .task.dragging {
+      opacity: 0.5;
+    }
+
+    .task-title {
+      font-weight: bold;
+      margin-bottom: 4px;
+    }
+
+    .task-desc {
+      font-size: 0.85rem;
+      color: #4b5563;
+      margin-bottom: 4px;
+    }
+
+    .task-meta {
+      font-size: 0.8rem;
+      color: #6b7280;
+    }
+
+    .dropzone {
+      border: 2px dashed #cbd5f5;
+      border-radius: 6px;
+      padding: 6px;
+      text-align: center;
+      font-size: 0.85rem;
+      color: #6b7280;
+      margin-top: 8px;
+    }
+
+    .dropzone.active {
+      border-color: #2563eb;
+      background: #eff6ff;
+      color: #1d4ed8;
+    }
+
+    .delete-column {
+      background: #fef2f2;
+      border: 1px solid #fecaca;
+    }
+
+    .delete-column .column-header {
+      color: #b91c1c;
+    }
+
+    .error {
+      color: #b91c1c;
+      margin-top: 8px;
+      font-size: 0.85rem;
+    }
+
+    .status-bar {
+      margin-top: 8px;
+      font-size: 0.85rem;
+      color: #4b5563;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h1>Task Tracker (Drag & Drop)</h1>
+
+    <form class="new-task-form" id="new-task-form">
+      <div class="field">
+        <label for="name">Task name</label>
+        <input id="name" name="name" required />
+      </div>
+      <div class="field">
+        <label for="due_date">Due date (optional)</label>
+        <input id="due_date" name="due_date" type="date" />
+      </div>
+      <div class="field" style="flex: 1 1 100%;">
+        <label for="description">Description</label>
+        <textarea id="description" name="description"></textarea>
+      </div>
+      <button type="submit">Create Task</button>
+      <div id="form-error" class="error"></div>
+    </form>
+
+    <div class="board">
+      <div class="column" data-column="todo">
+        <div class="column-header">To-Do</div>
+        <div class="tasks" id="todo-tasks"></div>
+        <div class="dropzone" data-target="todo">Drop here to mark as To-Do</div>
+      </div>
+
+      <div class="column" data-column="done">
+        <div class="column-header">Done</div>
+        <div class="tasks" id="done-tasks"></div>
+        <div class="dropzone" data-target="done">Drop here to mark as Done</div>
+      </div>
+
+      <div class="column delete-column" data-column="delete">
+        <div class="column-header">Delete</div>
+        <div class="tasks" id="delete-placeholder">
+          <p style="font-size: 0.85rem; text-align: center; color:#991b1b;">
+            Drag a task here to delete it.
+          </p>
+        </div>
+        <div class="dropzone" data-target="delete">Drop here to delete task</div>
+      </div>
+    </div>
+
+    <div class="status-bar" id="status-bar"></div>
+  </div>
+
+  <script>
+    const API_BASE = "http://127.0.0.1:8000"; // adjust if needed
+
+    const todoContainer = document.getElementById("todo-tasks");
+    const doneContainer = document.getElementById("done-tasks");
+    const statusBar = document.getElementById("status-bar");
+    const form = document.getElementById("new-task-form");
+    const formError = document.getElementById("form-error");
+
+    let draggedTaskId = null;
+
+    async function fetchTasks() {
+      try {
+        const res = await fetch(`${API_BASE}/tasks/`);
+        if (!res.ok) throw new Error("Failed to fetch tasks");
+        const tasks = await res.json();
+        renderTasks(tasks);
+        setStatus(`Loaded ${tasks.length} task(s).`);
+      } catch (err) {
+        console.error(err);
+        setStatus("Error loading tasks.");
+      }
+    }
+
+    function renderTasks(tasks) {
+      todoContainer.innerHTML = "";
+      doneContainer.innerHTML = "";
+
+      tasks.forEach(task => {
+        const card = createTaskCard(task);
+        if (task.done) {
+          doneContainer.appendChild(card);
+        } else {
+          todoContainer.appendChild(card);
+        }
+      });
+    }
+
+    function createTaskCard(task) {
+      const div = document.createElement("div");
+      div.className = "task";
+      div.draggable = true;
+      div.dataset.taskId = task.id;
+
+      div.innerHTML = `
+        <div class="task-title">${escapeHtml(task.name)}</div>
+        <div class="task-desc">${escapeHtml(task.description || "")}</div>
+        <div class="task-meta">
+          ${task.due_date ? "Due: " + escapeHtml(task.due_date) : "No due date"}
+          &nbsp;|&nbsp;
+          Status: ${task.done ? "Done" : "To-Do"}
+        </div>
+      `;
+
+      div.addEventListener("dragstart", e => {
+        draggedTaskId = task.id;
+        div.classList.add("dragging");
+        e.dataTransfer.effectAllowed = "move";
+      });
+
+      div.addEventListener("dragend", () => {
+        draggedTaskId = null;
+        div.classList.remove("dragging");
+      });
+
+      return div;
+    }
+
+    function setupDropzones() {
+      const dropzones = document.querySelectorAll(".dropzone");
+      dropzones.forEach(zone => {
+        zone.addEventListener("dragover", e => {
+          e.preventDefault();
+          zone.classList.add("active");
+        });
+
+        zone.addEventListener("dragleave", () => {
+          zone.classList.remove("active");
+        });
+
+        zone.addEventListener("drop", async e => {
+          e.preventDefault();
+          zone.classList.remove("active");
+          if (!draggedTaskId) return;
+
+          const target = zone.dataset.target;
+          if (target === "delete") {
+            await deleteTask(draggedTaskId);
+          } else if (target === "todo") {
+            await updateTaskDone(draggedTaskId, false);
+          } else if (target === "done") {
+            await updateTaskDone(draggedTaskId, true);
+          }
+
+          draggedTaskId = null;
+          await fetchTasks();
+        });
+      });
+    }
+
+    async function createTask(event) {
+      event.preventDefault();
+      formError.textContent = "";
+      const formData = new FormData(form);
+      const payload = {
+        name: formData.get("name"),
+        description: formData.get("description") || "",
+        due_date: formData.get("due_date") || null,
+      };
+
+      try {
+        const res = await fetch(`${API_BASE}/tasks/`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload),
+        });
+        if (!res.ok) {
+          throw new Error("Failed to create task");
+        }
+        await res.json();
+        form.reset();
+        setStatus("Task created.");
+        await fetchTasks();
+      } catch (err) {
+        console.error(err);
+        formError.textContent = "Error creating task.";
+      }
+    }
+
+    async function updateTaskDone(taskId, done) {
+      try {
+        const res = await fetch(`${API_BASE}/tasks/${taskId}`, {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ done: done }),
+        });
+        if (!res.ok) throw new Error("Failed to update task");
+        setStatus(`Task ${taskId} marked as ${done ? "Done" : "To-Do"}.`);
+      } catch (err) {
+        console.error(err);
+        setStatus("Error updating task.");
+      }
+    }
+
+    async function deleteTask(taskId) {
+      try {
+        const res = await fetch(`${API_BASE}/tasks/${taskId}`, {
+          method: "DELETE",
+        });
+        if (!res.ok) throw new Error("Failed to delete task");
+        setStatus(`Task ${taskId} deleted.`);
+      } catch (err) {
+        console.error(err);
+        setStatus("Error deleting task.");
+      }
+    }
+
+    function setStatus(msg) {
+      statusBar.textContent = msg;
+    }
+
+    function escapeHtml(str) {
+      return String(str)
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#039;");
+    }
+
+    // Init
+    form.addEventListener("submit", createTask);
+    setupDropzones();
+    fetchTasks();
+  </script>
+</body>
+</html>
